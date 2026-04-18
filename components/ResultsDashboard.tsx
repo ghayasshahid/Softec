@@ -188,13 +188,7 @@ export default function ResultsDashboard({ result, profile, onReset }: Props) {
   }, []);
 
   function handleUnlockClick() {
-    const user = getLoggedInUser();
-    if (user) {
-      setUserName(user.name);
-      setShowSubscription(true);
-    } else {
-      setShowAuth(true);
-    }
+    setShowAuth(true);
   }
 
   function handleAuthenticated(name: string) {

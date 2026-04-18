@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { signup, login, hasAccount } from "@/lib/auth";
 
 interface Props {
   onClose: () => void;
@@ -8,65 +7,38 @@ interface Props {
 }
 
 export default function AuthModal({ onClose, onAuthenticated }: Props) {
-  const [mode, setMode] = useState<"login" | "signup">("signup");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  function switchMode(m: "login" | "signup") {
-    setMode(m);
-    setError("");
-  }
-
-  function handleEmailBlur() {
-    if (email && mode === "signup" && hasAccount(email)) {
-      setMode("login");
-      setError("Account found — please log in.");
-    }
-  }
-
   function handleSubmit() {
     setError("");
-    if (!email.trim() || !password.trim()) {
-      setError("Email and password are required.");
-      return;
-    }
-    if (mode === "signup") {
-      if (!name.trim()) { setError("Please enter your name."); return; }
-      const result = signup(name.trim(), email.trim(), password);
-      if (!result.ok) { setError(result.error ?? "Signup failed."); return; }
-      onAuthenticated(name.trim());
-    } else {
-      const result = login(email.trim(), password);
-      if (!result.ok) { setError(result.error ?? "Login failed."); return; }
-      onAuthenticated(result.user?.name ?? email);
-    }
+    if (!name.trim()) { setError("Please enter your name."); return; }
+    if (!email.trim() || !email.includes("@")) { setError("Please enter a valid email."); return; }
+    if (password.length < 8) { setError("Password must be at least 8 characters."); return; }
+    onAuthenticated(name.trim());
   }
 
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal-box">
         <div className="modal-header">
-          <div className="modal-badge">🔐 {mode === "signup" ? "Create Account" : "Welcome Back"}</div>
-          <h2>{mode === "signup" ? "Sign up for Premium" : "Log in to continue"}</h2>
-          <p>{mode === "signup"
-            ? "Create a free account to unlock Premium features."
-            : "Enter your credentials to access Premium."}</p>
+          <div className="modal-badge">🔐 Account Setup</div>
+          <h2>Sign up for Premium</h2>
+          <p>Create your account to unlock AI-powered features.</p>
         </div>
 
         <div className="auth-form">
-          {mode === "signup" && (
-            <label className="auth-label">
-              Name
-              <input
-                className="auth-input"
-                placeholder="Ali Hassan"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-          )}
+          <label className="auth-label">
+            Name
+            <input
+              className="auth-input"
+              placeholder="Ali Hassan"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
           <label className="auth-label">
             Email
             <input
@@ -75,7 +47,6 @@ export default function AuthModal({ onClose, onAuthenticated }: Props) {
               placeholder="ali@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              onBlur={handleEmailBlur}
             />
           </label>
           <label className="auth-label">
@@ -93,12 +64,9 @@ export default function AuthModal({ onClose, onAuthenticated }: Props) {
           {error && <div className="auth-error">⚠️ {error}</div>}
 
           <button className="btn-subscribe" onClick={handleSubmit}>
-            {mode === "signup" ? "Create Account →" : "Log In →"}
+            Continue →
           </button>
-
-          <button className="modal-close-link" onClick={() => switchMode(mode === "signup" ? "login" : "signup")}>
-            {mode === "signup" ? "Already have an account? Log in" : "No account? Sign up"}
-          </button>
+          <button className="modal-close-link" onClick={onClose}>Cancel</button>
         </div>
       </div>
     </div>
