@@ -1,14 +1,15 @@
+// sessionStorage — clears when the browser tab/window is closed
 const KEY = "oic_subscribed";
 
 export function isSubscribed(): boolean {
   if (typeof window === "undefined") return false;
-  return localStorage.getItem(KEY) === "true";
+  return sessionStorage.getItem(KEY) === "true";
 }
 
 export function subscribe(): void {
-  localStorage.setItem(KEY, "true");
+  sessionStorage.setItem(KEY, "true");
 }
 
 export function unsubscribe(): void {
-  localStorage.removeItem(KEY);
+  sessionStorage.removeItem(KEY);
 }

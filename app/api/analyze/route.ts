@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const extracted = await classifyAndExtract(emails);
+    const extracted = await classifyAndExtract(emails, profile);
     const rankedOpportunities = scoreAndRank(extracted, profile);
     const nonOpportunities = extracted
       .filter((e) => !e.isOpportunity)

@@ -37,13 +37,17 @@ export interface ExtractedOpportunity {
   organization: string;
   deadline: string | null;
   deadlineDateISO: string | null;
+  deadlineHoursFromNow: number | null;  // for relative deadlines like "48 hours"
   eligibility: string[];
+  inferredRequirements: string[];       // LLM-inferred when none listed
   requiredDocuments: string[];
   applicationLink: string | null;
   contactInfo: string | null;
   location: string | null;
   stipendOrFunding: string | null;
   summary: string;
+  llmFitScore: number;                  // 0-40, LLM-scored
+  llmFitReasons: string[];
 }
 
 export interface ScoredOpportunity extends ExtractedOpportunity {

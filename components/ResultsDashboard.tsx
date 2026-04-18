@@ -3,7 +3,10 @@ import { AnalysisResult, ScoredOpportunity, StudentProfile } from "@/lib/types";
 import { useState, useEffect } from "react";
 import { isSubscribed } from "@/lib/subscription";
 import SubscriptionModal from "./SubscriptionModal";
+import AuthModal from "./AuthModal";
 import AiChat from "./AiChat";
+import DiscoverOpportunities from "./DiscoverOpportunities";
+import { getLoggedInUser } from "@/lib/auth";
 
 interface Props {
   result: AnalysisResult;
@@ -92,11 +95,18 @@ function OpportunityCard({ opp }: { opp: ScoredOpportunity }) {
             </div>
           )}
 
-          {opp.eligibility.length > 0 && (
+          {(opp.eligibility.length > 0 || opp.inferredRequirements?.length > 0) && (
             <div className="details-section">
-              <h4>Eligibility</h4>
+              <h4>
+                {opp.eligibility.length > 0 ? "Eligibility" : "Typical Requirements"}
+                {opp.eligibility.length === 0 && (
+                  <span className="inferred-tag">AI inferred</span>
+                )}
+              </h4>
               <ul>
-                {opp.eligibility.map((e, i) => <li key={i}>{e}</li>)}
+                {(opp.eligibility.length > 0 ? opp.eligibility : opp.inferredRequirements).map((e, i) => (
+                  <li key={i}>{e}</li>
+                ))}
               </ul>
             </div>
           )}
@@ -142,12 +152,58 @@ function OpportunityCard({ opp }: { opp: ScoredOpportunity }) {
   );
 }
 
+type SortMode = "priority" | "deadline-asc" | "deadline-desc";
+
+function sortOpportunities(opps: ScoredOpportunity[], mode: SortMode): ScoredOpportunity[] {
+  const copy = [...opps];
+  if (mode === "priority") {
+    return copy.sort((a, b) => a.rank - b.rank);
+  }
+
+  const getMs = (opp: ScoredOpportunity): number => {
+    // prefer hours-based relative deadline
+    if (opp.deadlineHoursFromNow != null && opp.deadlineHoursFromNow > 0) {
+      return Date.now() + opp.deadlineHoursFromNow * 3600000;
+    }
+    if (opp.deadlineDateISO) return new Date(opp.deadlineDateISO).getTime();
+    return Infinity; // no deadline goes to end
+  };
+
+  if (mode === "deadline-asc") return copy.sort((a, b) => getMs(a) - getMs(b));
+  return copy.sort((a, b) => getMs(b) - getMs(a));
+}
+
 export default function ResultsDashboard({ result, profile, onReset }: Props) {
   const { opportunities, nonOpportunities } = result;
   const [subscribed, setSubscribed] = useState(false);
-  const [showModal, setShowModal] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
+  const [showSubscription, setShowSubscription] = useState(false);
+  const [userName, setUserName] = useState("");
+  const [sortMode, setSortMode] = useState<SortMode>("priority");
 
-  useEffect(() => { setSubscribed(isSubscribed()); }, []);
+  useEffect(() => {
+    setSubscribed(isSubscribed());
+    const user = getLoggedInUser();
+    if (user) setUserName(user.name);
+  }, []);
+
+  function handleUnlockClick() {
+    const user = getLoggedInUser();
+    if (user) {
+      setUserName(user.name);
+      setShowSubscription(true);
+    } else {
+      setShowAuth(true);
+    }
+  }
+
+  function handleAuthenticated(name: string) {
+    setUserName(name);
+    setShowAuth(false);
+    setShowSubscription(true);
+  }
+
+  const sorted = sortOpportunities(opportunities, sortMode);
 
   return (
     <div className="results-dashboard">
@@ -156,7 +212,7 @@ export default function ResultsDashboard({ result, profile, onReset }: Props) {
           <h2>Your Opportunity Priority List</h2>
           <p className="subtitle">
             Found <strong>{opportunities.length}</strong> opportunities from{" "}
-            {opportunities.length + nonOpportunities.length} emails, ranked by relevance &amp; urgency.
+            {opportunities.length + nonOpportunities.length} emails.
           </p>
         </div>
         <button className="btn-secondary" onClick={onReset}>
@@ -164,13 +220,30 @@ export default function ResultsDashboard({ result, profile, onReset }: Props) {
         </button>
       </div>
 
+      {opportunities.length > 0 && (
+        <div className="sort-bar">
+          <span className="sort-label">Sort by:</span>
+          {(["priority", "deadline-asc", "deadline-desc"] as SortMode[]).map((mode) => (
+            <button
+              key={mode}
+              className={sortMode === mode ? "sort-btn active" : "sort-btn"}
+              onClick={() => setSortMode(mode)}
+            >
+              {mode === "priority" && "⭐ Priority"}
+              {mode === "deadline-asc" && "📅 Deadline (Soonest)"}
+              {mode === "deadline-desc" && "📅 Deadline (Latest)"}
+            </button>
+          ))}
+        </div>
+      )}
+
       {opportunities.length === 0 ? (
         <div className="empty-state">
           <p>No real opportunities were detected in the provided emails.</p>
         </div>
       ) : (
         <div className="opportunities-list">
-          {opportunities.map((opp) => (
+          {sorted.map((opp) => (
             <OpportunityCard key={opp.emailId} opp={opp} />
           ))}
         </div>
@@ -190,17 +263,25 @@ export default function ResultsDashboard({ result, profile, onReset }: Props) {
         </div>
       )}
 
-      {/* AI Chat — locked behind subscription */}
+      {/* Premium Section */}
       <div className="chat-section">
         {subscribed ? (
-          <AiChat opportunities={opportunities} profile={profile} />
+          <div className="premium-unlocked">
+            <div className="premium-user-bar">
+              ✨ Premium active{userName ? ` · ${userName}` : ""}
+            </div>
+            <DiscoverOpportunities profile={profile} />
+            <AiChat opportunities={opportunities} profile={profile} />
+          </div>
         ) : (
-          <div className="chat-locked" onClick={() => setShowModal(true)}>
+          <div className="chat-locked" onClick={handleUnlockClick}>
             <div className="chat-locked-inner">
               <div className="lock-icon">🔒</div>
               <div>
-                <div className="lock-title">AI Chat Advisor</div>
-                <div className="lock-sub">Ask the AI anything about your opportunities — personalized advice, application tips, document checklists, and more.</div>
+                <div className="lock-title">Premium Features</div>
+                <div className="lock-sub">
+                  Real-time opportunity discovery (web search) + AI Chat Advisor for personalized application advice.
+                </div>
               </div>
               <button className="btn-unlock">✨ Unlock Premium</button>
             </div>
@@ -208,10 +289,17 @@ export default function ResultsDashboard({ result, profile, onReset }: Props) {
         )}
       </div>
 
-      {showModal && (
+      {showAuth && (
+        <AuthModal
+          onClose={() => setShowAuth(false)}
+          onAuthenticated={handleAuthenticated}
+        />
+      )}
+
+      {showSubscription && (
         <SubscriptionModal
-          onClose={() => setShowModal(false)}
-          onSubscribed={() => setSubscribed(true)}
+          onClose={() => setShowSubscription(false)}
+          onSubscribed={() => { setSubscribed(true); setShowSubscription(false); }}
         />
       )}
     </div>

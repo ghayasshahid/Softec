@@ -19,7 +19,7 @@ function blank(index: number): EmailEntry {
 
 async function extractPdfText(file: File): Promise<string> {
   const pdfjsLib = await import("pdfjs-dist");
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const buffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
   let fullText = "";
@@ -86,8 +86,9 @@ export default function EmailInput({ onEmailsReady }: Props) {
           body: text,
           fileName: file.name,
         });
-      } catch {
-        setBulkError((prev) => prev + ` Failed to read "${file.name}".`);
+      } catch (err) {
+        console.error("PDF parse error:", err);
+        setBulkError((prev) => prev + ` Failed to read "${file.name}": ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 

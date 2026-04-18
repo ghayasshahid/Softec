@@ -1,4 +1,4 @@
-import { RawEmail, ExtractedOpportunity } from "./types";
+import { RawEmail, ExtractedOpportunity, StudentProfile } from "./types";
 
 const API_KEY = process.env.GROQ_API_KEY || "";
 const ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
@@ -35,66 +35,79 @@ async function callGroq(prompt: string): Promise<string> {
   return data.choices?.[0]?.message?.content ?? "";
 }
 
-export async function classifyAndExtract(
-  emails: RawEmail[]
-): Promise<ExtractedOpportunity[]> {
-  const prompt = `You are an expert at analyzing university student emails to identify real opportunities.
+function parseJson(text: string): ExtractedOpportunity[] {
+  const stripped = text.replace(/```(?:json)?\s*/gi, "").replace(/```/g, "").trim();
+  const start = stripped.indexOf("[");
+  if (start === -1) throw new Error(`No JSON array in response: ${text.slice(0, 300)}`);
 
-Given the following ${emails.length} emails, for EACH email:
-1. Determine if it is a real opportunity (scholarship, internship, competition, fellowship, admission, or similar)
-2. If it IS an opportunity, extract all relevant structured fields
-3. If it is NOT an opportunity (spam, newsletter, administrative, social), mark isOpportunity as false
+  let depth = 0, end = -1;
+  for (let i = start; i < stripped.length; i++) {
+    if (stripped[i] === "[") depth++;
+    else if (stripped[i] === "]") { depth--; if (depth === 0) { end = i; break; } }
+  }
+
+  if (end === -1) throw new Error("Unterminated JSON array in response");
+  return JSON.parse(stripped.slice(start, end + 1)) as ExtractedOpportunity[];
+}
+
+export async function classifyAndExtract(
+  emails: RawEmail[],
+  profile: StudentProfile
+): Promise<ExtractedOpportunity[]> {
+  const today = new Date().toISOString().split("T")[0];
+
+  const prompt = `You are an expert at analyzing university student emails. Today's date is ${today}.
+
+STUDENT PROFILE (use this to score fit):
+- Degree: ${profile.degree} in ${profile.program}, Semester ${profile.semester}
+- CGPA: ${profile.cgpa}
+- Skills: ${profile.skills.join(", ") || "none listed"}
+- Interests: ${profile.interests.join(", ") || "none listed"}
+- Preferred opportunity types: ${profile.preferredTypes.join(", ") || "any"}
+- Past experience: ${profile.pastExperience || "none"}
+
+For EACH of the ${emails.length} emails below:
+1. Determine if it contains a real opportunity
+2. Extract all structured fields
+3. For deadlines: if the email says "apply within 48 hours", "deadline in 2 days", "by tomorrow", etc., compute deadlineHoursFromNow as a number. For absolute dates, set deadlineDateISO.
+4. If NO eligibility/requirements are listed, infer what skills/qualifications are typically needed for this type of role/opportunity and put them in inferredRequirements.
+5. Score profile fit (llmFitScore 0-40) by semantically matching the student's skills and profile to the opportunity. IMPORTANT: use semantic matching — React matches frontend/web development jobs, Python matches data science/ML roles, etc. Do not require exact keyword matches.
+6. List specific fit reasons in llmFitReasons.
 
 EMAILS:
 ${emails
-  .map(
-    (e, i) => `--- Email ${i + 1} (id: ${e.id}) ---
+    .map(
+      (e, i) => `--- Email ${i + 1} (id: ${e.id}) ---
 Subject: ${e.subject}
 Sender: ${e.sender || "unknown"}
 Body: ${e.body}
 `
-  )
-  .join("\n")}
+    )
+    .join("\n")}
 
-Return ONLY a valid JSON array with exactly ${emails.length} objects, no markdown, no explanation. Each object:
+Return ONLY a valid JSON array with exactly ${emails.length} objects:
 {
-  "emailId": "the id from above",
+  "emailId": "id from above",
   "subject": "string",
   "isOpportunity": boolean,
   "type": "scholarship"|"internship"|"competition"|"fellowship"|"admission"|"other",
   "title": "opportunity name or empty string",
-  "organization": "offering org or empty string",
-  "deadline": "human readable deadline or null",
-  "deadlineDateISO": "YYYY-MM-DD or null",
-  "eligibility": ["condition1", "condition2"],
+  "organization": "org name or empty string",
+  "deadline": "human readable deadline string or null",
+  "deadlineDateISO": "YYYY-MM-DD for absolute dates, or null",
+  "deadlineHoursFromNow": number (e.g. 48 for '48 hours', 24 for 'tomorrow', null if not relative),
+  "eligibility": ["listed condition 1", "listed condition 2"],
+  "inferredRequirements": ["inferred skill 1", "inferred skill 2"] (only if eligibility is empty),
   "requiredDocuments": ["doc1", "doc2"],
   "applicationLink": "url or null",
   "contactInfo": "contact or null",
-  "location": "remote/city/country or null",
+  "location": "city/country/remote or null",
   "stipendOrFunding": "funding info or null",
-  "summary": "2-3 sentence summary or empty string"
+  "summary": "2-3 sentence summary or empty string",
+  "llmFitScore": 0-40 integer,
+  "llmFitReasons": ["specific reason 1", "specific reason 2"]
 }`;
 
   const text = await callGroq(prompt);
-
-  // Strip markdown code fences if present
-  const stripped = text.replace(/```(?:json)?\s*/gi, "").replace(/```/g, "").trim();
-
-  // Find the first [ and its matching closing ]
-  const start = stripped.indexOf("[");
-  if (start === -1) throw new Error(`No JSON array in response: ${text.slice(0, 300)}`);
-
-  let depth = 0;
-  let end = -1;
-  for (let i = start; i < stripped.length; i++) {
-    if (stripped[i] === "[") depth++;
-    else if (stripped[i] === "]") {
-      depth--;
-      if (depth === 0) { end = i; break; }
-    }
-  }
-
-  if (end === -1) throw new Error("Unterminated JSON array in response");
-
-  return JSON.parse(stripped.slice(start, end + 1)) as ExtractedOpportunity[];
+  return parseJson(text);
 }
