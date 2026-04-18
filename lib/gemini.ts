@@ -69,7 +69,10 @@ STUDENT PROFILE (use this to score fit):
 For EACH of the ${emails.length} emails below:
 1. Determine if it contains a real opportunity
 2. Extract all structured fields
-3. For deadlines: if the email says "apply within 48 hours", "deadline in 2 days", "by tomorrow", etc., compute deadlineHoursFromNow as a number. For absolute dates, set deadlineDateISO.
+3. For deadlines: be aggressive — extract ANY mention of time limit, closing date, last date, due date, submission deadline, or expiry.
+   - Relative: "apply within 48 hours", "closes in 3 days", "by tomorrow" → set deadlineHoursFromNow (e.g. 48, 72, 24). Do NOT leave null if a relative time is mentioned.
+   - Absolute: "May 15", "15th May 2025", "31/05/2025" → convert to deadlineDateISO (YYYY-MM-DD). Use today's year (${today.slice(0,4)}) if year is missing.
+   - Always set the human-readable "deadline" field if ANY deadline is found.
 4. If NO eligibility/requirements are listed, infer what skills/qualifications are typically needed for this type of role/opportunity and put them in inferredRequirements.
 5. Score profile fit (llmFitScore 0-40) by semantically matching the student's skills and profile to the opportunity. IMPORTANT: use semantic matching — React matches frontend/web development jobs, Python matches data science/ML roles, etc. Do not require exact keyword matches.
 6. List specific fit reasons in llmFitReasons.

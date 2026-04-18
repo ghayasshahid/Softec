@@ -33,7 +33,11 @@ function calcUrgency(
   }
 
   // 3. Absolute ISO date
-  if (!deadlineISO) return { score: 10, label: "no-deadline" };
+  if (!deadlineISO) {
+    // deadline text exists but couldn't be parsed — still a real deadline
+    if (deadlineText) return { score: 15, label: "low" };
+    return { score: 10, label: "no-deadline" };
+  }
 
   const now = new Date();
   const deadline = new Date(deadlineISO);

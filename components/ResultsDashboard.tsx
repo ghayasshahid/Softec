@@ -182,7 +182,7 @@ export default function ResultsDashboard({ result, profile, onReset }: Props) {
   const [sortMode, setSortMode] = useState<SortMode>("priority");
 
   useEffect(() => {
-    setSubscribed(isSubscribed());
+    // subscription is in-memory only — always false on mount
     const user = getLoggedInUser();
     if (user) setUserName(user.name);
   }, []);

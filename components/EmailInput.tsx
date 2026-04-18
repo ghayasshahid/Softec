@@ -74,25 +74,50 @@ export default function EmailInput({ onEmailsReady }: Props) {
     }
 
     setBulkLoading(true);
-    const newEntries: EmailEntry[] = [];
+    const parsed: { file: File; text: string }[] = [];
 
     for (const file of toProcess) {
       try {
         const text = await extractPdfText(file);
-        newEntries.push({
-          id: `email-${Date.now()}-${Math.random()}`,
-          subject: file.name.replace(/\.pdf$/i, ""),
-          sender: "",
-          body: text,
-          fileName: file.name,
-        });
+        parsed.push({ file, text });
       } catch (err) {
         console.error("PDF parse error:", err);
         setBulkError((prev) => prev + ` Failed to read "${file.name}": ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 
-    setEntries((prev) => [...prev, ...newEntries]);
+    setEntries((prev) => {
+      const updated = [...prev];
+      let pdfIdx = 0;
+
+      // Fill empty slots first
+      for (let i = 0; i < updated.length && pdfIdx < parsed.length; i++) {
+        if (!updated[i].body.trim()) {
+          const { file, text } = parsed[pdfIdx++];
+          updated[i] = {
+            ...updated[i],
+            subject: updated[i].subject || file.name.replace(/\.pdf$/i, ""),
+            body: text,
+            fileName: file.name,
+          };
+        }
+      }
+
+      // Remaining PDFs that didn't fit into empty slots → append
+      while (pdfIdx < parsed.length && updated.length < MAX) {
+        const { file, text } = parsed[pdfIdx++];
+        updated.push({
+          id: `email-${Date.now()}-${Math.random()}`,
+          subject: file.name.replace(/\.pdf$/i, ""),
+          sender: "",
+          body: text,
+          fileName: file.name,
+        });
+      }
+
+      return updated;
+    });
+
     setBulkLoading(false);
   }
 
